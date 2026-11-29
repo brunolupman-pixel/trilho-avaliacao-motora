@@ -145,8 +145,17 @@ def _picos(x: np.ndarray) -> int:
     return int(np.sum((x[1:-1] > x[:-2]) & (x[1:-1] >= x[2:]) & (x[1:-1] > lim)))
 
 
-def _tremor(imu: np.ndarray, fs: float = 500.0) -> float:
+def _tremor(imu: np.ndarray, fs: float | None = None) -> float:
+    """RMS (m/s²) da aceleração entre 4 e 12 Hz. A taxa de amostragem vem dos horários das
+    amostras (caixa: 250/s; o sem fio antigo: 500/s); antes ela era fixada em 500/s, o que com a
+    caixa deslocava a banda para 2–6 Hz."""
     from scipy.signal import butter, sosfiltfilt
+    if fs is None:
+        dt = np.diff(imu[:, 0]) / 1e6
+        dt = dt[dt > 0]
+        fs = float(1.0 / np.median(dt)) if len(dt) else 500.0
+    if fs <= 2 * 12.0 * 1.05:
+        return float("nan")                # amostragem baixa demais para a banda do tremor
     acc = imu[:, 1:4] * (G_MM_S2 / ACC_LSB_POR_G) / 1000.0
     sos = butter(4, [4.0, 12.0], btype="band", fs=fs, output="sos")
     filt = sosfiltfilt(sos, acc - acc.mean(axis=0), axis=0)
